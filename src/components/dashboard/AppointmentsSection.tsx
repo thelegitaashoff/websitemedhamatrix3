@@ -4,7 +4,10 @@ import { Input } from "../ui/input";
 import { Badge } from "../ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
-import { Search, Calendar, Clock, User, Video, Phone, MapPin } from 'lucide-react';
+import { Search, Calendar as CalendarIcon, Clock, User, Video, Phone, MapPin } from 'lucide-react';
+import { Calendar as CalendarComponent } from "../ui/calendar";
+import { isSameDay, parseISO } from 'date-fns';
+import { getAuthorizationHeaderValue } from '@/lib/auth';
 
 interface Appointment {
   id: string;
@@ -25,6 +28,8 @@ const AppointmentsSection = () => {
   const [slots, setSlots] = useState<any[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [slotsError, setSlotsError] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date());
+
 
   useEffect(() => {
     let mounted = true;
@@ -32,9 +37,12 @@ const AppointmentsSection = () => {
       setSlotsLoading(true);
       setSlotsError(null);
       try {
-        const token = localStorage.getItem('accessToken');
+        const authValue = getAuthorizationHeaderValue();
+        const headers: Record<string, string> = {};
+        if (authValue) headers['Authorization'] = authValue;
         const res = await fetch('/counselling/api/counselling/calen-data/', {
-          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+          method: 'GET',
+          headers,
         });
         if (!res.ok) {
           const text = await res.text().catch(() => '');
@@ -45,6 +53,7 @@ const AppointmentsSection = () => {
         // Many APIs wrap as { data: [...] }
         setSlots((data && data.data) ? data.data : (Array.isArray(data) ? data : [data]));
       } catch (e: any) {
+        console.error('Failed to fetch counselling slots', e);
         if (mounted) setSlotsError(e?.message || 'Failed to load slots');
       } finally {
         if (mounted) setSlotsLoading(false);
@@ -117,17 +126,47 @@ const AppointmentsSection = () => {
     }
   };
 
-  const todaysAppointments = appointments.filter(apt => {
-    const today = new Date().toDateString();
-    const aptDate = new Date(apt.appointment_date).toDateString();
-    return today === aptDate;
-  });
+  // Try to derive a Date from various possible slot fields
+  const getSlotDate = (s: any): Date | null => {
+    const raw = s?.date || s?.appointment_date || s?.day || s?.date_time || s?.datetime || s?.counselling_date || s?.slot_time || s?.start;
+    if (!raw) return null;
+    try {
+      if (typeof raw === 'string') {
+        const d = new Date(raw);
+        if (!isNaN(d.getTime())) return d;
+        const d2 = parseISO(raw);
+        if (!isNaN(d2.getTime())) return d2;
+      } else if (typeof raw === 'number') {
+        const d = new Date(raw);
+        if (!isNaN(d.getTime())) return d;
+      }
+    } catch {}
+    return null;
+  };
+
 
   const filteredAppointments = appointments.filter(apt =>
     apt.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
     apt.student_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
     apt.description?.toLowerCase().includes(searchTerm.toLowerCase())
   );
+
+  // Today's appointments filtered by search term
+  const filteredTodaysAppointments = appointments
+    .filter(apt => new Date(apt.appointment_date).toDateString() === new Date().toDateString())
+    .filter(apt =>
+      apt.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      apt.student_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (apt.description?.toLowerCase().includes(searchTerm.toLowerCase()) ?? false)
+    );
+
+  const slotsForSelectedDate = React.useMemo(() => {
+    if (!selectedDate) return slots;
+    return slots.filter((s: any) => {
+      const d = getSlotDate(s);
+      return d ? isSameDay(d, selectedDate) : false;
+    });
+  }, [slots, selectedDate]);
 
   return (
     <div className="space-y-6">
@@ -144,68 +183,12 @@ const AppointmentsSection = () => {
         </div>
       </div>
 
-      <Tabs defaultValue="today" className="space-y-4">
+      <Tabs defaultValue="all" className="space-y-4">
         <TabsList>
-          <TabsTrigger value="today">Today's Schedule</TabsTrigger>
-          <TabsTrigger value="all">All Appointments</TabsTrigger>
+          <TabsTrigger value="all">Today's Appointments</TabsTrigger>
           <TabsTrigger value="slots">Available Slots</TabsTrigger>
           <TabsTrigger value="requests">Pending Requests</TabsTrigger>
         </TabsList>
-
-        <TabsContent value="today" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Calendar className="h-5 w-5" />
-                Today's Schedule ({todaysAppointments.length})
-              </CardTitle>
-              <CardDescription>
-                Your appointments for {new Date().toLocaleDateString()}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {todaysAppointments.length === 0 ? (
-                  <p className="text-gray-500 text-center py-8">No appointments scheduled for today</p>
-                ) : (
-                  todaysAppointments.map((apt) => (
-                    <div key={apt.id} className="flex items-center justify-between p-4 border rounded-lg">
-                      <div className="flex items-center gap-4">
-                        <div className="flex flex-col items-center text-sm text-gray-500">
-                          <Clock className="h-4 w-4 mb-1" />
-                          {formatTime(apt.appointment_date)}
-                        </div>
-                        <div className="flex-1">
-                          <h3 className="font-semibold">{apt.title}</h3>
-                          <div className="flex items-center gap-2 text-sm text-gray-600">
-                            <User className="h-3 w-3" />
-                            {apt.student_name} • {apt.duration_minutes} min
-                          </div>
-                          {apt.description && (
-                            <p className="text-sm text-gray-500 mt-1">{apt.description}</p>
-                          )}
-                        </div>
-                        <Badge className={getStatusColor(apt.status)}>{apt.status}</Badge>
-                      </div>
-                      {apt.status === 'confirmed' && (
-                        <div className="flex gap-2">
-                          <Button
-                            size="sm"
-                            onClick={() => handleJoinMeeting(apt.id)}
-                            className="bg-green-600 hover:bg-green-700"
-                          >
-                            <Video className="h-4 w-4 mr-2" />
-                            Join Meeting
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  ))
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
 
         <TabsContent value="slots" className="space-y-4">
           <Card>
@@ -217,35 +200,71 @@ const AppointmentsSection = () => {
               {slotsLoading && <p>Loading slots...</p>}
               {slotsError && <p className="text-red-600">{slotsError}</p>}
               {!slotsLoading && !slotsError && (
-                <div className="grid gap-3">
-                  {(!slots || slots.length === 0) ? (
-                    <p className="text-gray-500">No slots available.</p>
-                  ) : (
-                    slots.map((s: any, idx: number) => (
-                      <div key={s?.id ?? idx} className="p-4 border rounded-md">
-                        <div className="flex justify-between items-center">
-                          <div>
-                            <div className="font-medium">
-                              {s?.title || s?.name || 'Slot'}
+                <div className="grid gap-6 md:grid-cols-3">
+                  <div className="md:col-span-1">
+                    <CalendarComponent
+                      mode="single"
+                      selected={selectedDate}
+                      onSelect={setSelectedDate}
+                      showOutsideDays
+                    />
+                  </div>
+                  <div className="md:col-span-2 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h4 className="font-semibold">
+                        {selectedDate ? `Slots for ${selectedDate.toLocaleDateString()}` : 'All Slots'}
+                      </h4>
+                      <Button variant="outline" size="sm" onClick={() => setSelectedDate(new Date())}>Today</Button>
+                    </div>
+
+                    {(!slots || slots.length === 0) ? (
+                      <p className="text-gray-500">No slots available.</p>
+                    ) : (
+                      (slotsForSelectedDate && slotsForSelectedDate.length > 0) ? (
+                        <div className="grid gap-3">
+                          {slotsForSelectedDate.map((s: any, idx: number) => (
+                            <div key={s?.id ?? idx} className="p-4 border rounded-md">
+                              <div className="flex justify-between items-center">
+                                <div>
+                                  <div className="font-medium">
+                                    {s?.title || s?.name || 'Slot'}
+                                  </div>
+                                  <div className="text-sm text-gray-600">
+                                    {(() => {
+                                      const d = getSlotDate(s);
+                                      return d ? d.toLocaleDateString() : (s?.counselling_date || s?.date || s?.appointment_date || s?.day || '');
+                                    })()}
+                                    {(s?.slot_time || s?.start_time || s?.start) ? (
+                                      <>
+                                        {' '}• {(() => {
+                                          const startStr = s?.slot_time || s?.start_time || s?.start;
+                                          const startDate = startStr ? new Date(startStr) : null;
+                                          const startFmt = startDate && !isNaN(startDate.getTime())
+                                            ? startDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+                                            : (s?.start_time || s?.start || '');
+                                          const endStr = s?.end_time || s?.end;
+                                          const endDate = endStr ? new Date(endStr) : null;
+                                          const endFmt = endDate && !isNaN(endDate.getTime())
+                                            ? endDate.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+                                            : (s?.end_time || s?.end || '');
+                                          return `${startFmt}${endFmt ? ` - ${endFmt}` : ''}`;
+                                        })()}
+                                      </>
+                                    ) : null}
+                                  </div>
+                                </div>
+                                <Badge className="ml-4">
+                                  {typeof s?.is_booked === 'boolean' ? (s.is_booked ? 'booked' : 'available') : (s?.status || 'status')}
+                                </Badge>
+                              </div>
                             </div>
-                            <div className="text-sm text-gray-600">
-                              {/* try common fields */}
-                              {s?.date || s?.appointment_date || s?.day || ''}
-                              {s?.start_time || s?.start ? (
-                                <>
-                                  {' '}• {s?.start_time || s?.start}
-                                  {s?.end_time || s?.end ? ` - ${s?.end_time || s?.end}` : ''}
-                                </>
-                              ) : null}
-                            </div>
-                          </div>
-                          <Badge className="ml-4">
-                            {typeof s?.is_booked === 'boolean' ? (s.is_booked ? 'booked' : 'available') : (s?.status || 'status')}
-                          </Badge>
+                          ))}
                         </div>
-                      </div>
-                    ))
-                  )}
+                      ) : (
+                        <p className="text-gray-500">No slots for this date.</p>
+                      )
+                    )}
+                  </div>
                 </div>
               )}
             </CardContent>
@@ -254,7 +273,7 @@ const AppointmentsSection = () => {
 
         <TabsContent value="all" className="space-y-4">
           <div className="grid gap-4">
-            {filteredAppointments.map((apt) => (
+            {filteredTodaysAppointments.map((apt) => (
               <Card key={apt.id}>
                 <CardContent className="p-6">
                   <div className="flex justify-between items-start">
@@ -269,7 +288,7 @@ const AppointmentsSection = () => {
                           {apt.student_name} ({apt.student_email})
                         </div>
                         <div className="flex items-center gap-2">
-                          <Calendar className="h-4 w-4" />
+                          <CalendarIcon className="h-4 w-4" />
                           {formatDate(apt.appointment_date)} at {formatTime(apt.appointment_date)}
                         </div>
                         <div className="flex items-center gap-2">
@@ -298,6 +317,13 @@ const AppointmentsSection = () => {
                 </CardContent>
               </Card>
             ))}
+            {filteredTodaysAppointments.length === 0 && (
+              <Card>
+                <CardContent className="p-6 text-center text-gray-500">
+                  No appointments scheduled for today
+                </CardContent>
+              </Card>
+            )}
           </div>
         </TabsContent>
 
@@ -324,7 +350,7 @@ const AppointmentsSection = () => {
                             {apt.student_name}
                           </div>
                           <div className="flex items-center gap-2">
-                            <Calendar className="h-3 w-3" />
+                            <CalendarIcon className="h-3 w-3" />
                             {formatDate(apt.appointment_date)} at {formatTime(apt.appointment_date)}
                           </div>
                           <div className="flex items-center gap-2">
