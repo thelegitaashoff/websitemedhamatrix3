@@ -85,7 +85,17 @@ const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister, onClose }) =>
       <Button type="submit" className="w-full" disabled={loading}>
         {loading ? 'Signing in...' : 'Sign In'}
       </Button>
-      <div className="text-center">
+      <div className="text-center space-y-2">
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            window.location.href = '/reset-password.html';
+          }}
+          className="block w-full text-sm text-muted-foreground hover:underline"
+        >
+          Forgot password?
+        </button>
         <button
           type="button"
           onClick={onSwitchToRegister}
