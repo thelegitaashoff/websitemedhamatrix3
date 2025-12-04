@@ -18,6 +18,7 @@ node_modules/
 jspm_packages/
 
 # Build outputs (keep dist and build but exclude maps and gzip)
+build/
 *.map
 *.gz
 *.LICENSE.txt
