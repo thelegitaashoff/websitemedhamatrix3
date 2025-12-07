@@ -28,7 +28,7 @@ const ResetPassword = () => {
     setLoading(true);
     setMessage('');
     try {
-      const response = await fetch('https://medhamatrix.com/auth/api/auth/forgot-password', {
+      const response = await fetch('/auth/api/auth/forgot-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
@@ -70,7 +70,7 @@ const ResetPassword = () => {
     setLoading(true);
     setMessage('');
     try {
-      const response = await fetch('https://medhamatrix.com/auth/api/auth/reset-password', {
+      const response = await fetch('/auth/api/auth/reset-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token, uid, password }),
