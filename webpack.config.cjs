@@ -8,7 +8,6 @@ module.exports = {
   mode: process.env.NODE_ENV === 'production' ? 'production' : 'development',
   entry: {
     main: './src/main.tsx',
-    'reset-password-app': './src/reset-password-app.jsx',
   },
   output: {
     path: path.resolve(__dirname, 'dist'),
@@ -77,17 +76,6 @@ module.exports = {
       template: './public/index.html',
       inject: 'body',
       chunks: ['main'],
-      minify: process.env.NODE_ENV === 'production' ? {
-        removeComments: true,
-        collapseWhitespace: true,
-        removeAttributeQuotes: true,
-      } : false,
-    }),
-    new HtmlWebpackPlugin({
-      template: './reset-password.html',
-      filename: 'reset-password.html',
-      chunks: ['reset-password-app'],
-      inject: 'body',
       minify: process.env.NODE_ENV === 'production' ? {
         removeComments: true,
         collapseWhitespace: true,
