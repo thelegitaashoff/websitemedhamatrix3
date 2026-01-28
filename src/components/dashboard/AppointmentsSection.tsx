@@ -60,9 +60,10 @@ const AppointmentsSection = () => {
         if (mounted) {
           console.log('Slots data loaded:', data);
           // Filter for pending requests
-          const pending = data.filter((item: any) => 
-            item.status === 'pending' || !item.status
-          );
+          const pending = data.filter((item: any) => {
+            const s = (item?.status || '').toString().toLowerCase();
+            return s === 'pending';
+          });
           setPendingRequests(pending);
         }
       } catch (error) {
