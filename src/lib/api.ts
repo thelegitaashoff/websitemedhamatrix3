@@ -53,11 +53,16 @@ const getAuthHeader = (): HeadersInit => {
   const headers: HeadersInit = {
     'Content-Type': 'application/json',
   };
-  
+
   if (token) {
-    headers['Authorization'] = `Token ${token}`;
+    // If token already includes a scheme, send as-is; otherwise use Bearer
+    if (token.startsWith('Bearer ') || token.startsWith('Token ')) {
+      headers['Authorization'] = token;
+    } else {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
   }
-  
+
   return headers;
 };
 
