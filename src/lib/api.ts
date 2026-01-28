@@ -130,15 +130,56 @@ export const authAPI = {
   },
 };
 
+// Helper: fetch with auth and retry on 401 using alternate scheme
+const fetchWithAuth = async (input: RequestInfo, init: RequestInit = {}) => {
+  const tryRequest = async (headers: HeadersInit) => {
+    const res = await fetch(typeof input === 'string' ? input : input, {
+      ...init,
+      headers,
+    });
+    return res;
+  };
+
+  const headersBase: HeadersInit = {
+    ...getAuthHeader(),
+    ...(init.headers || {}),
+  };
+
+  let response = await tryRequest(headersBase);
+
+  if (response.status === 401) {
+    // Try alternate auth scheme if we have a raw token
+    const rawToken = localStorage.getItem('authToken');
+    if (rawToken) {
+      const normalized = rawToken.replace(/^Bearer\s+/i, '').replace(/^Token\s+/i, '');
+      // try Token <token>
+      const altHeaders: HeadersInit = {
+        ...headersBase,
+        Authorization: `Token ${normalized}`,
+      };
+      response = await tryRequest(altHeaders);
+      if (response.status === 401) {
+        // try Bearer <token>
+        const alt2: HeadersInit = {
+          ...headersBase,
+          Authorization: `Bearer ${normalized}`,
+        };
+        response = await tryRequest(alt2);
+      }
+    }
+  }
+
+  return response;
+};
+
 // Counselling API Calls
 export const counsellingAPI = {
   /**
    * Get pending appointment slots
    */
   getSlotsData: async (): Promise<SlotsData[]> => {
-    const response = await fetch(`${API_BASE_URL}/counselling/api/counselling/slots-data/`, {
+    const response = await fetchWithAuth(`${API_BASE_URL}/counselling/api/counselling/slots-data/`, {
       method: 'GET',
-      headers: getAuthHeader(),
     });
 
     if (!response.ok) {
@@ -146,7 +187,6 @@ export const counsellingAPI = {
     }
 
     const data = await response.json();
-    // Handle both array and object responses
     return Array.isArray(data) ? data : data.data || [data];
   },
 
@@ -154,12 +194,14 @@ export const counsellingAPI = {
    * Accept an appointment slot
    */
   acceptSlot: async (slotId: string, appointmentData?: Partial<Appointment>): Promise<Appointment> => {
-    const response = await fetch(`${API_BASE_URL}/counselling/api/counselling/slots-data/`, {
+    const response = await fetchWithAuth(`${API_BASE_URL}/counselling/api/counselling/slots-data/`, {
       method: 'POST',
-      headers: getAuthHeader(),
+      headers: {
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify({
         id: slotId,
-        status: 'confirmed',
+        status: 'APPROVED',
         ...appointmentData,
       }),
     });
@@ -175,12 +217,14 @@ export const counsellingAPI = {
    * Reject/decline an appointment slot
    */
   rejectSlot: async (slotId: string): Promise<void> => {
-    const response = await fetch(`${API_BASE_URL}/counselling/api/counselling/slots-data/`, {
+    const response = await fetchWithAuth(`${API_BASE_URL}/counselling/api/counselling/slots-data/`, {
       method: 'POST',
-      headers: getAuthHeader(),
+      headers: {
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify({
         id: slotId,
-        status: 'cancelled',
+        status: 'CANCELLED',
       }),
     });
 
@@ -193,9 +237,8 @@ export const counsellingAPI = {
    * Get calendar data
    */
   getCalendarData: async (): Promise<any[]> => {
-    const response = await fetch(`${API_BASE_URL}/counselling/api/counselling/calen-data/`, {
+    const response = await fetchWithAuth(`${API_BASE_URL}/counselling/api/counselling/calen-data/`, {
       method: 'GET',
-      headers: getAuthHeader(),
     });
 
     if (!response.ok) {
