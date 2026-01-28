@@ -8,6 +8,7 @@ module.exports = {
   mode: process.env.NODE_ENV === 'production' ? 'production' : 'development',
   entry: {
     main: './src/main.tsx',
+    'reset-password-app': './src/reset-password-app.jsx',
   },
   output: {
     path: path.resolve(__dirname, 'dist'),
@@ -82,6 +83,17 @@ module.exports = {
         removeAttributeQuotes: true,
       } : false,
     }),
+    new HtmlWebpackPlugin({
+      template: './reset-password.html',
+      filename: 'reset-password.html',
+      chunks: ['reset-password-app'],
+      inject: 'body',
+      minify: process.env.NODE_ENV === 'production' ? {
+        removeComments: true,
+        collapseWhitespace: true,
+        removeAttributeQuotes: true,
+      } : false,
+    }),
     // Extract CSS into separate files in production
     ...(process.env.NODE_ENV === 'production' ? [
       new MiniCssExtractPlugin({
@@ -106,10 +118,17 @@ module.exports = {
       directory: path.join(__dirname, 'public'),
     },
     compress: true,
-    port: 3000,
+    port: 3001,
     historyApiFallback: true,
     hot: true,
     open: true,
+    proxy: [
+      {
+        context: ['/api'],
+        target: 'http://localhost:5000',
+        changeOrigin: true,
+      },
+    ],
   },
   optimization: {
     usedExports: true,

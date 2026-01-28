@@ -8,6 +8,7 @@ import { Search, Calendar as CalendarIcon, Clock, User, Video, Phone, MapPin } f
 import { Calendar as CalendarComponent } from "../ui/calendar";
 import { isSameDay, parseISO } from 'date-fns';
 import { getAuthorizationHeaderValue } from '@/lib/auth';
+import { useNavigate } from 'react-router-dom';
 
 interface Appointment {
   id: string;
@@ -29,6 +30,8 @@ const AppointmentsSection = () => {
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [slotsError, setSlotsError] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date());
+  const [appointmentSelectedDate, setAppointmentSelectedDate] = useState<Date | undefined>(new Date());
+  const [appointmentDisplayedMonth, setAppointmentDisplayedMonth] = useState<Date>(new Date());
 
 
   useEffect(() => {
@@ -96,8 +99,8 @@ const AppointmentsSection = () => {
 
   const handleJoinMeeting = (appointmentId: string) => {
     console.log('Joining meeting for appointment:', appointmentId);
-    // This would typically open a meeting platform like Zoom, Google Meet, etc.
-    window.open('https://meet.google.com/new', '_blank');
+    // Navigate to video call page with appointment ID
+    navigate(`/video-call/${appointmentId}`);
   };
 
   const formatDate = (dateString: string) => {
@@ -145,15 +148,9 @@ const AppointmentsSection = () => {
   };
 
 
-  const filteredAppointments = appointments.filter(apt =>
-    apt.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    apt.student_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    apt.description?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-
-  // Today's appointments filtered by search term
-  const filteredTodaysAppointments = appointments
-    .filter(apt => new Date(apt.appointment_date).toDateString() === new Date().toDateString())
+  // Appointments filtered by selected date and search term
+  const filteredAppointments = appointments
+    .filter(apt => isSameDay(new Date(apt.appointment_date), appointmentSelectedDate || new Date()))
     .filter(apt =>
       apt.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
       apt.student_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -272,59 +269,87 @@ const AppointmentsSection = () => {
         </TabsContent>
 
         <TabsContent value="all" className="space-y-4">
-          <div className="grid gap-4">
-            {filteredTodaysAppointments.map((apt) => (
-              <Card key={apt.id}>
-                <CardContent className="p-6">
-                  <div className="flex justify-between items-start">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-3 mb-2">
-                        <h3 className="text-lg font-semibold">{apt.title}</h3>
-                        <Badge className={getStatusColor(apt.status)}>{apt.status}</Badge>
-                      </div>
-                      <div className="space-y-2 text-sm text-gray-600">
-                        <div className="flex items-center gap-2">
-                          <User className="h-4 w-4" />
-                          {apt.student_name} ({apt.student_email})
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <CalendarIcon className="h-4 w-4" />
-                          {formatDate(apt.appointment_date)} at {formatTime(apt.appointment_date)}
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Clock className="h-4 w-4" />
-                          {apt.duration_minutes} minutes
-                        </div>
-                        {apt.description && (
-                          <div className="flex items-start gap-2 mt-3">
-                            <MapPin className="h-4 w-4 mt-0.5" />
-                            <p className="text-sm">{apt.description}</p>
+          <Card>
+            <CardHeader>
+              <CardTitle>Appointments</CardTitle>
+              <CardDescription>Select a date to view appointments</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid gap-6 md:grid-cols-3">
+                <div className="md:col-span-1">
+                  <CalendarComponent
+                    mode="single"
+                    selected={appointmentSelectedDate}
+                    onSelect={setAppointmentSelectedDate}
+                    month={appointmentDisplayedMonth}
+                    onMonthChange={setAppointmentDisplayedMonth}
+                    showOutsideDays
+                  />
+                </div>
+                <div className="md:col-span-2 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-semibold">
+                      {appointmentSelectedDate ? `Appointments for ${appointmentSelectedDate.toLocaleDateString()}` : 'All Appointments'}
+                    </h4>
+                    <Button variant="outline" size="sm" onClick={() => setAppointmentSelectedDate(new Date())}>Today</Button>
+                  </div>
+                  <div className="grid gap-4">
+                    {filteredAppointments.map((apt) => (
+                      <Card key={apt.id}>
+                        <CardContent className="p-6">
+                          <div className="flex justify-between items-start">
+                            <div className="flex-1">
+                              <div className="flex items-center gap-3 mb-2">
+                                <h3 className="text-lg font-semibold">{apt.title}</h3>
+                                <Badge className={getStatusColor(apt.status)}>{apt.status}</Badge>
+                              </div>
+                              <div className="space-y-2 text-sm text-gray-600">
+                                <div className="flex items-center gap-2">
+                                  <User className="h-4 w-4" />
+                                  {apt.student_name} ({apt.student_email})
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <CalendarIcon className="h-4 w-4" />
+                                  {formatDate(apt.appointment_date)} at {formatTime(apt.appointment_date)}
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <Clock className="h-4 w-4" />
+                                  {apt.duration_minutes} minutes
+                                </div>
+                                {apt.description && (
+                                  <div className="flex items-start gap-2 mt-3">
+                                    <MapPin className="h-4 w-4 mt-0.5" />
+                                    <p className="text-sm">{apt.description}</p>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                            {apt.status === 'confirmed' && (
+                              <Button
+                                size="sm"
+                                onClick={() => handleJoinMeeting(apt.id)}
+                                className="bg-green-600 hover:bg-green-700 ml-4"
+                              >
+                                <Video className="h-4 w-4 mr-2" />
+                                Join Meeting
+                              </Button>
+                            )}
                           </div>
-                        )}
-                      </div>
-                    </div>
-                    {apt.status === 'confirmed' && (
-                      <Button
-                        size="sm"
-                        onClick={() => handleJoinMeeting(apt.id)}
-                        className="bg-green-600 hover:bg-green-700 ml-4"
-                      >
-                        <Video className="h-4 w-4 mr-2" />
-                        Join Meeting
-                      </Button>
+                        </CardContent>
+                      </Card>
+                    ))}
+                    {filteredAppointments.length === 0 && (
+                      <Card>
+                        <CardContent className="p-6 text-center text-gray-500">
+                          No appointments scheduled for this date
+                        </CardContent>
+                      </Card>
                     )}
                   </div>
-                </CardContent>
-              </Card>
-            ))}
-            {filteredTodaysAppointments.length === 0 && (
-              <Card>
-                <CardContent className="p-6 text-center text-gray-500">
-                  No appointments scheduled for today
-                </CardContent>
-              </Card>
-            )}
-          </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
         </TabsContent>
 
         <TabsContent value="requests" className="space-y-4">

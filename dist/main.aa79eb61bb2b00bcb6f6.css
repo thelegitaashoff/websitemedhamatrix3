@@ -3372,10 +3372,6 @@ All colors MUST be HSL.
     display: flex;
   }
 
-  .sm\:max-w-\[425px\] {
-    max-width: 425px;
-  }
-
   .sm\:max-w-md {
     max-width: 28rem;
   }
@@ -3848,4 +3844,4 @@ All colors MUST be HSL.
 }
 
 
-/*# sourceMappingURL=main.c577002716d88abb7fb8.css.map*/
+/*# sourceMappingURL=main.aa79eb61bb2b00bcb6f6.css.map*/

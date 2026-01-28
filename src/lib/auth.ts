@@ -5,7 +5,13 @@ export const getAuthorizationHeaderValue = (): string | null => {
   const rawToken = (import.meta.env?.VITE_TOKEN || import.meta.env?.VITE_API_TOKEN)?.trim();
   if (rawToken) return `Token ${rawToken}`; // Build "Authorization: Token <token>"
 
-  // 2) Cookies fallback
+  // 2) localStorage (for dynamically generated tokens)
+  if (typeof window !== 'undefined') {
+    const storedToken = localStorage.getItem('authToken');
+    if (storedToken) return `Token ${storedToken}`;
+  }
+
+  // 3) Cookies fallback
   if (typeof document === 'undefined') return null;
   const readCookie = (name: string): string | null => {
     const parts = document.cookie.split(';').map(p => p.trim());
