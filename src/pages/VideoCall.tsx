@@ -6,14 +6,31 @@ import AgoraRTC, {
   IAgoraRTCRemoteUser,
 } from "agora-rtc-sdk-ng";
 
-const AGORA_APP_ID = import.meta.env.VITE_AGORA_APP_ID || "";
-const TOKEN_SERVER = import.meta.env.VITE_TOKEN_SERVER || "http://localhost:5000";
+// Get env vars safely - handles both dev and production
+const getEnvVar = (key: string, fallback: string = ""): string => {
+  try {
+    const env = import.meta.env as Record<string, string>;
+    return env[key] || fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+let AGORA_APP_ID = getEnvVar("VITE_AGORA_APP_ID", "");
+const TOKEN_SERVER = getEnvVar("VITE_TOKEN_SERVER", window.location.origin);
 const CHANNEL_NAME = "Test";
 
-const client: IAgoraRTCClient = AgoraRTC.createClient({
-  mode: "rtc",
-  codec: "vp8",
-});
+let client: IAgoraRTCClient | null = null;
+
+const initializeClient = () => {
+  if (!client) {
+    client = AgoraRTC.createClient({
+      mode: "rtc",
+      codec: "vp8",
+    });
+  }
+  return client;
+};
 
 const username = "User-" + Math.floor(Math.random() * 1000);
 
@@ -28,11 +45,43 @@ const VideoCall: React.FC = () => {
   const [seconds, setSeconds] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [appId, setAppId] = useState<string>("");
 
   const localAudioTrack = useRef<ILocalAudioTrack | null>(null);
   const localVideoTrack = useRef<ILocalVideoTrack | null>(null);
   const screenTrack = useRef<ILocalVideoTrack | null>(null);
   const timerRef = useRef<any>(null);
+  const clientRef = useRef<IAgoraRTCClient | null>(null);
+
+  // Initialize and fetch config on component mount
+  useEffect(() => {
+    const initializeComponent = async () => {
+      clientRef.current = initializeClient();
+      
+      // Try to fetch App ID from server first (production)
+      try {
+        const configRes = await fetch(`${TOKEN_SERVER}/api/config`);
+        if (configRes.ok) {
+          const config = await configRes.json();
+          if (config.agoraAppId) {
+            setAppId(config.agoraAppId);
+            AGORA_APP_ID = config.agoraAppId;
+            return;
+          }
+        }
+      } catch (err) {
+        console.warn("Could not fetch config from server:", err);
+      }
+      
+      // Fall back to environment variable (development)
+      const envAppId = AGORA_APP_ID || "";
+      if (envAppId) {
+        setAppId(envAppId);
+      }
+    };
+    
+    initializeComponent();
+  }, []);
 
   // ---------------- TOKEN API ----------------
   const fetchToken = async (): Promise<string> => {
@@ -61,12 +110,16 @@ const VideoCall: React.FC = () => {
       setLoading(true);
       setError(null);
 
-      if (!AGORA_APP_ID) {
-        throw new Error("Agora App ID not configured");
+      if (!appId) {
+        throw new Error("Agora App ID not configured - check server and environment");
+      }
+
+      if (!clientRef.current) {
+        clientRef.current = initializeClient();
       }
 
       const token = await fetchToken();
-      await client.join(AGORA_APP_ID, CHANNEL_NAME, token, null);
+      await clientRef.current.join(appId, CHANNEL_NAME, token, null);
 
       localAudioTrack.current = await AgoraRTC.createMicrophoneAudioTrack();
       localVideoTrack.current = await AgoraRTC.createCameraVideoTrack();
@@ -75,21 +128,21 @@ const VideoCall: React.FC = () => {
         await localVideoTrack.current.play(localVideoRef.current);
       }
 
-      await client.publish([
+      await clientRef.current.publish([
         localAudioTrack.current,
         localVideoTrack.current,
       ]);
 
-      client.on("user-published", async (user, mediaType) => {
-        await client.subscribe(user, mediaType);
-        setRemoteUsers([...client.remoteUsers]);
+      clientRef.current.on("user-published", async (user, mediaType) => {
+        await clientRef.current!.subscribe(user, mediaType);
+        setRemoteUsers([...clientRef.current!.remoteUsers]);
       });
 
-      client.on("user-left", () => {
-        setRemoteUsers([...client.remoteUsers]);
+      clientRef.current.on("user-left", () => {
+        setRemoteUsers([...clientRef.current!.remoteUsers]);
       });
 
-      client.on("connection-state-change", (curState) => {
+      clientRef.current.on("connection-state-change", (curState) => {
         if (curState === "DISCONNECTED") {
           leaveCall();
         }
@@ -120,7 +173,9 @@ const VideoCall: React.FC = () => {
       localVideoTrack.current?.close();
       screenTrack.current?.close();
 
-      await client.leave();
+      if (clientRef.current) {
+        await clientRef.current.leave();
+      }
 
       setRemoteUsers([]);
       setSeconds(0);
@@ -146,6 +201,8 @@ const VideoCall: React.FC = () => {
   };
 
   const toggleScreen = async () => {
+    if (!clientRef.current) return;
+
     if (!screenOn) {
       const screenTrackResult = (await AgoraRTC.createScreenVideoTrack(
         { encoderConfig: "1080p_1" },
@@ -158,17 +215,17 @@ const VideoCall: React.FC = () => {
 
       screenTrack.current = track;
 
-      await client.unpublish(localVideoTrack.current!);
-      await client.publish(track);
+      await clientRef.current.unpublish(localVideoTrack.current!);
+      await clientRef.current.publish(track);
 
       setScreenOn(true);
     } else {
       if (!screenTrack.current) return;
 
-      await client.unpublish(screenTrack.current);
+      await clientRef.current.unpublish(screenTrack.current);
       screenTrack.current.close();
 
-      await client.publish(localVideoTrack.current!);
+      await clientRef.current.publish(localVideoTrack.current!);
       screenTrack.current = null;
 
       setScreenOn(false);

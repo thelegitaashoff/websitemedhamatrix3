@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
@@ -6,35 +6,78 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { Textarea } from "../ui/textarea";
 import { useToast } from "../ui/use-toast";
+import { Loader2 } from 'lucide-react';
+import { authAPI, UserProfile } from '@/lib/api';
 
 const SettingsSection = () => {
   const { toast } = useToast();
   
-  // Mock data - in a real app this would come from your backend
-  const [profile, setProfile] = useState({
-    name: 'Dr. Sarah Wilson',
-    email: 'sarah.wilson@university.edu',
-    phone: '+1 (555) 123-4567',
-    specialization: 'Academic and Career Counseling',
-    bio: 'Experienced counselor with over 10 years in student support services.'
+  const [loading, setLoading] = useState(true);
+  const [updating, setUpdating] = useState(false);
+  const [profile, setProfile] = useState<UserProfile>({
+    name: '',
+    email: '',
+    phone: '',
+    specialization: '',
+    bio: '',
   });
+  const [initialProfile, setInitialProfile] = useState<UserProfile>({});
 
-  const handleUpdateProfile = () => {
-    console.log('Updating profile:', profile);
-    
-    toast({
-      title: "Success",
-      description: "Profile updated successfully",
-    });
+  // Load user profile on mount
+  useEffect(() => {
+    loadUserProfile();
+  }, []);
+
+  const loadUserProfile = async () => {
+    setLoading(true);
+    try {
+      const profileData = await authAPI.getUserProfile();
+      console.log('Profile data loaded:', profileData);
+      setProfile(profileData);
+      setInitialProfile(profileData);
+    } catch (error) {
+      console.error('Failed to load profile:', error);
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to load profile",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handlePasswordChange = (e: React.FormEvent) => {
+  const handleUpdateProfile = async () => {
+    setUpdating(true);
+    try {
+      const updatedProfile = await authAPI.updateProfile(profile);
+      console.log('Profile updated:', updatedProfile);
+      setInitialProfile(updatedProfile);
+      
+      toast({
+        title: "Success",
+        description: "Profile updated successfully",
+      });
+    } catch (error) {
+      console.error('Failed to update profile:', error);
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to update profile",
+        variant: "destructive",
+      });
+      // Revert changes on error
+      setProfile(initialProfile);
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const handlePasswordChange = async (e: React.FormEvent) => {
     e.preventDefault();
-    console.log('Changing password');
-    
+    // This would require additional API endpoint from backend
     toast({
-      title: "Success",
-      description: "Password updated successfully",
+      title: "Info",
+      description: "Password change functionality requires backend support",
     });
   };
 
@@ -63,58 +106,82 @@ const SettingsSection = () => {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="name">Full Name</Label>
-                  <Input
-                    id="name"
-                    value={profile.name}
-                    onChange={(e) => setProfile({...profile, name: e.target.value})}
-                  />
+              {loading ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                  <span className="ml-2">Loading profile...</span>
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="email">Email</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    value={profile.email}
-                    onChange={(e) => setProfile({...profile, email: e.target.value})}
-                  />
-                </div>
-              </div>
-              
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="phone">Phone</Label>
-                  <Input
-                    id="phone"
-                    value={profile.phone}
-                    onChange={(e) => setProfile({...profile, phone: e.target.value})}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="specialization">Specialization</Label>
-                  <Input
-                    id="specialization"
-                    value={profile.specialization}
-                    onChange={(e) => setProfile({...profile, specialization: e.target.value})}
-                  />
-                </div>
-              </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="name">Full Name</Label>
+                      <Input
+                        id="name"
+                        value={profile.name || ''}
+                        onChange={(e) => setProfile({...profile, name: e.target.value})}
+                        placeholder="Enter your full name"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="email">Email</Label>
+                      <Input
+                        id="email"
+                        type="email"
+                        value={profile.email || ''}
+                        onChange={(e) => setProfile({...profile, email: e.target.value})}
+                        placeholder="Enter your email"
+                      />
+                    </div>
+                  </div>
+                  
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="phone">Phone</Label>
+                      <Input
+                        id="phone"
+                        value={profile.phone || ''}
+                        onChange={(e) => setProfile({...profile, phone: e.target.value})}
+                        placeholder="Enter your phone number"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="specialization">Specialization</Label>
+                      <Input
+                        id="specialization"
+                        value={profile.specialization || ''}
+                        onChange={(e) => setProfile({...profile, specialization: e.target.value})}
+                        placeholder="e.g. Academic Counseling"
+                      />
+                    </div>
+                  </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="bio">Bio</Label>
-                <Textarea
-                  id="bio"
-                  value={profile.bio}
-                  onChange={(e) => setProfile({...profile, bio: e.target.value})}
-                  className="min-h-[100px]"
-                />
-              </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="bio">Bio</Label>
+                    <Textarea
+                      id="bio"
+                      value={profile.bio || ''}
+                      onChange={(e) => setProfile({...profile, bio: e.target.value})}
+                      placeholder="Tell us about yourself..."
+                      className="min-h-[100px]"
+                    />
+                  </div>
 
-              <Button onClick={handleUpdateProfile}>
-                Update Profile
-              </Button>
+                  <Button 
+                    onClick={handleUpdateProfile}
+                    disabled={updating || loading}
+                  >
+                    {updating ? (
+                      <>
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        Updating...
+                      </>
+                    ) : (
+                      'Update Profile'
+                    )}
+                  </Button>
+                </>
+              )}
             </CardContent>
           </Card>
         </TabsContent>

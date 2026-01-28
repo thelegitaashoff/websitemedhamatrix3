@@ -5,6 +5,7 @@ import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { useNavigate } from 'react-router-dom';
 import { useToast } from "../hooks/use-toast";
+import { authAPI, setToken } from '@/lib/api';
 
 interface LoginFormProps {
   onSwitchToRegister: () => void;
@@ -25,43 +26,18 @@ const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister, onClose }) =>
     setLoading(true);
 
     try {
-      const response = await fetch('/auth/api/auth/api/token/', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          email: formData.email,
-          password: formData.password,
-        }),
-      });
+      // Call login API
+      const data = await authAPI.login(formData.email, formData.password);
+      console.log('Login response:', data);
 
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error('Login failed with status:', response.status, 'Response:', errorText);
-        throw new Error(`Login failed: ${response.status} ${errorText}`);
-      }
-
-      const data = await response.json();
-      console.log('Login response data:', data);
-
-      // Store the token in localStorage (handle both token formats)
-      if (data.access) {
-        localStorage.setItem('authToken', data.access);
-        console.log('Stored access token');
-      } else if (data.token) {
-        localStorage.setItem('authToken', data.token);
-        console.log('Stored token');
-      } else {
-        console.error('No token found in response:', data);
+      // Store the token(s)
+      const token = data.access || data.token;
+      if (!token) {
         throw new Error('No token received from server');
       }
 
-      // Store refresh token if available
-      if (data.refresh) {
-        localStorage.setItem('refreshToken', data.refresh);
-        console.log('Stored refresh token');
-      }
+      setToken(token, data.refresh);
+      console.log('Token stored successfully');
 
       toast({
         title: "Welcome back!",
@@ -74,7 +50,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister, onClose }) =>
       console.error('Login error:', error);
       toast({
         title: "Login Error",
-        description: "Invalid credentials or network error",
+        description: error instanceof Error ? error.message : "Invalid credentials or network error",
         variant: "destructive",
       });
     } finally {

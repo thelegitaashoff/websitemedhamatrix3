@@ -18,13 +18,20 @@ import ReportsSection from "../components/dashboard/ReportsSection";
 import SettingsSection from "../components/dashboard/SettingsSection";
 import DashboardHome from "../components/dashboard/DashboardHome";
 import { useNavigate } from "react-router-dom";
+import { authAPI } from "@/lib/api";
+import { useToast } from "@/hooks/use-toast";
 
 export default function Dashboard() {
   const [activeTab, setActiveTab] = useState("home");
   const navigate = useNavigate();
+  const { toast } = useToast();
 
   const handleLogout = () => {
-    // In a real app, this would clear authentication state
+    authAPI.logout();
+    toast({
+      title: "Logged out",
+      description: "You have been successfully logged out",
+    });
     navigate('/');
   };
 

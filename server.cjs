@@ -19,6 +19,13 @@ if (!AGORA_APP_ID || !AGORA_APP_CERTIFICATE) {
 app.use(cors());
 app.use(express.json());
 
+// Config endpoint - returns Agora App ID to frontend
+app.get('/api/config', (req, res) => {
+  res.json({
+    agoraAppId: AGORA_APP_ID || null
+  });
+});
+
 // Forgot Password Endpoint
 app.post('/api/auth/forgot-password', async (req, res) => {
   try {

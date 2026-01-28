@@ -4,13 +4,14 @@ import { Input } from "../ui/input";
 import { Badge } from "../ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
-import { Search, Calendar as CalendarIcon, Clock, User, Video, Phone, MapPin } from 'lucide-react';
+import { Search, Calendar as CalendarIcon, Clock, User, Video, Phone, MapPin, Loader2 } from 'lucide-react';
 import { Calendar as CalendarComponent } from "../ui/calendar";
 import { isSameDay, parseISO } from 'date-fns';
-import { getAuthorizationHeaderValue } from '@/lib/auth';
 import { useNavigate } from 'react-router-dom';
+import { counsellingAPI, Appointment as AppointmentType } from '@/lib/api';
+import { useToast } from '@/hooks/use-toast';
 
-interface Appointment {
+interface Appointment extends AppointmentType {
   id: string;
   title: string;
   student_name: string;
@@ -24,99 +25,185 @@ interface Appointment {
 
 const AppointmentsSection = () => {
   const [searchTerm, setSearchTerm] = useState('');
+  const navigate = useNavigate();
+  const { toast } = useToast();
 
-  // Remote slots from counselling API
+  // Pending requests (from slots-data API)
+  const [pendingRequests, setPendingRequests] = useState<any[]>([]);
+  const [pendingLoading, setPendingLoading] = useState(false);
+  const [pendingError, setPendingError] = useState<string | null>(null);
+  const [acceptingId, setAcceptingId] = useState<string | null>(null);
+  const [decliningId, setDecliningId] = useState<string | null>(null);
+
+  // Available appointments
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [appointmentsLoading, setAppointmentsLoading] = useState(false);
+
+  // Slots from counselling API
   const [slots, setSlots] = useState<any[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [slotsError, setSlotsError] = useState<string | null>(null);
+  
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date());
   const [appointmentSelectedDate, setAppointmentSelectedDate] = useState<Date | undefined>(new Date());
   const [appointmentDisplayedMonth, setAppointmentDisplayedMonth] = useState<Date>(new Date());
 
-
+  // Load pending requests from slots-data API
   useEffect(() => {
     let mounted = true;
+
+    async function loadPendingRequests() {
+      setPendingLoading(true);
+      setPendingError(null);
+      try {
+        const data = await counsellingAPI.getSlotsData();
+        if (mounted) {
+          console.log('Slots data loaded:', data);
+          // Filter for pending requests
+          const pending = data.filter((item: any) => 
+            item.status === 'pending' || !item.status
+          );
+          setPendingRequests(pending);
+        }
+      } catch (error) {
+        console.error('Failed to fetch pending requests:', error);
+        if (mounted) {
+          setPendingError(error instanceof Error ? error.message : 'Failed to load pending requests');
+        }
+      } finally {
+        if (mounted) setPendingLoading(false);
+      }
+    }
+
+    loadPendingRequests();
+    return () => { mounted = false; };
+  }, []);
+
+  // Load calendar/slots data
+  useEffect(() => {
+    let mounted = true;
+
     async function loadSlots() {
       setSlotsLoading(true);
       setSlotsError(null);
       try {
-        const authValue = getAuthorizationHeaderValue();
-        const headers: Record<string, string> = {};
-        if (authValue) headers['Authorization'] = authValue;
-        const res = await fetch('/counselling/api/counselling/calen-data/', {
-          method: 'GET',
-          headers,
-        });
-        if (!res.ok) {
-          const text = await res.text().catch(() => '');
-          throw new Error(`${res.status} ${text}`);
+        const data = await counsellingAPI.getCalendarData();
+        if (mounted) {
+          console.log('Calendar data loaded:', data);
+          setSlots(data);
         }
-        const data = await res.json().catch(() => ([]));
-        if (!mounted) return;
-        // Many APIs wrap as { data: [...] }
-        setSlots((data && data.data) ? data.data : (Array.isArray(data) ? data : [data]));
-      } catch (e: any) {
-        console.error('Failed to fetch counselling slots', e);
-        if (mounted) setSlotsError(e?.message || 'Failed to load slots');
+      } catch (error) {
+        console.error('Failed to fetch calendar slots:', error);
+        if (mounted) {
+          setSlotsError(error instanceof Error ? error.message : 'Failed to load calendar data');
+        }
       } finally {
         if (mounted) setSlotsLoading(false);
       }
     }
+
     loadSlots();
     return () => { mounted = false; };
   }, []);
 
-  const [appointments] = useState<Appointment[]>([
-    {
-      id: '1',
-      title: 'Academic Counseling',
-      student_name: 'John Smith',
-      student_email: 'john.smith@email.com',
-      appointment_date: '2024-01-15T10:00:00Z',
-      duration_minutes: 60,
-      status: 'confirmed',
-      description: 'Discussion about course selection for next semester'
-    },
-    {
-      id: '2',
-      title: 'Career Guidance',
-      student_name: 'Sarah Johnson',
-      student_email: 'sarah.johnson@email.com',
-      appointment_date: '2024-01-15T14:30:00Z',
-      duration_minutes: 45,
-      status: 'pending',
-      description: 'Career path planning and internship opportunities'
-    }
-  ]);
+  // Handle accept request
+  const handleAcceptRequest = async (requestId: string, requestData: any) => {
+    setAcceptingId(requestId);
+    try {
+      const result = await counsellingAPI.acceptSlot(requestId, {
+        title: requestData.title || 'Appointment',
+        student_name: requestData.student_name,
+        student_email: requestData.student_email,
+        appointment_date: requestData.date || requestData.appointment_date,
+        duration_minutes: requestData.duration || 60,
+        notes: requestData.notes,
+        description: requestData.description,
+      });
 
-  const handleAcceptRequest = (appointmentId: string) => {
-    console.log('Accepting appointment request:', appointmentId);
+      // Add to appointments
+      setAppointments(prev => [...prev, {
+        id: result.id || requestId,
+        title: result.title || 'Appointment',
+        student_name: result.student_name || requestData.student_name,
+        student_email: result.student_email || requestData.student_email,
+        appointment_date: result.appointment_date || requestData.date || new Date().toISOString(),
+        duration_minutes: result.duration_minutes || 60,
+        status: 'confirmed',
+        notes: result.notes,
+        description: result.description,
+      }]);
+
+      // Remove from pending
+      setPendingRequests(prev => prev.filter(r => r.id !== requestId));
+
+      toast({
+        title: "Success",
+        description: `Appointment with ${requestData.student_name} has been confirmed`,
+      });
+    } catch (error) {
+      console.error('Failed to accept request:', error);
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to accept appointment",
+        variant: "destructive",
+      });
+    } finally {
+      setAcceptingId(null);
+    }
   };
 
-  const handleDeclineRequest = (appointmentId: string) => {
-    console.log('Declining appointment request:', appointmentId);
+  // Handle decline request
+  const handleDeclineRequest = async (requestId: string) => {
+    setDecliningId(requestId);
+    try {
+      await counsellingAPI.rejectSlot(requestId);
+
+      // Remove from pending
+      setPendingRequests(prev => prev.filter(r => r.id !== requestId));
+
+      toast({
+        title: "Success",
+        description: "Appointment request has been declined",
+      });
+    } catch (error) {
+      console.error('Failed to decline request:', error);
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to decline appointment",
+        variant: "destructive",
+      });
+    } finally {
+      setDecliningId(null);
+    }
   };
 
   const handleJoinMeeting = (appointmentId: string) => {
     console.log('Joining meeting for appointment:', appointmentId);
-    // Navigate to video call page with appointment ID
     navigate(`/video-call/${appointmentId}`);
   };
 
   const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    });
+    try {
+      return new Date(dateString).toLocaleDateString('en-US', {
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+      });
+    } catch {
+      return dateString;
+    }
   };
 
   const formatTime = (dateString: string) => {
-    return new Date(dateString).toLocaleTimeString('en-US', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    try {
+      return new Date(dateString).toLocaleTimeString('en-US', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    } catch {
+      return '';
+    }
   };
 
   const getStatusColor = (status: string) => {
@@ -129,7 +216,6 @@ const AppointmentsSection = () => {
     }
   };
 
-  // Try to derive a Date from various possible slot fields
   const getSlotDate = (s: any): Date | null => {
     const raw = s?.date || s?.appointment_date || s?.day || s?.date_time || s?.datetime || s?.counselling_date || s?.slot_time || s?.start;
     if (!raw) return null;
@@ -147,8 +233,6 @@ const AppointmentsSection = () => {
     return null;
   };
 
-
-  // Appointments filtered by selected date and search term
   const filteredAppointments = appointments
     .filter(apt => isSameDay(new Date(apt.appointment_date), appointmentSelectedDate || new Date()))
     .filter(apt =>
@@ -361,51 +445,94 @@ const AppointmentsSection = () => {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-4">
-                {appointments.filter(apt => apt.status === 'pending').length === 0 ? (
-                  <p className="text-gray-500 text-center py-8">No pending requests</p>
-                ) : (
-                  appointments.filter(apt => apt.status === 'pending').map((apt) => (
-                    <div key={apt.id} className="flex items-center justify-between p-4 border rounded-lg">
-                      <div className="flex-1">
-                        <h3 className="font-semibold mb-2">{apt.title}</h3>
-                        <div className="space-y-1 text-sm text-gray-600">
-                          <div className="flex items-center gap-2">
-                            <User className="h-3 w-3" />
-                            {apt.student_name}
+              {pendingLoading && (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                  <span className="ml-2">Loading requests...</span>
+                </div>
+              )}
+              {pendingError && (
+                <div className="text-red-600 bg-red-50 p-4 rounded">
+                  Error: {pendingError}
+                </div>
+              )}
+              {!pendingLoading && !pendingError && (
+                <div className="space-y-4">
+                  {pendingRequests.length === 0 ? (
+                    <p className="text-gray-500 text-center py-8">No pending requests</p>
+                  ) : (
+                    pendingRequests.map((request: any) => (
+                      <div key={request.id} className="flex items-center justify-between p-4 border rounded-lg hover:bg-gray-50">
+                        <div className="flex-1">
+                          <h3 className="font-semibold mb-2">
+                            {request.title || request.student_name || 'Appointment Request'}
+                          </h3>
+                          <div className="space-y-1 text-sm text-gray-600">
+                            {request.student_name && (
+                              <div className="flex items-center gap-2">
+                                <User className="h-3 w-3" />
+                                {request.student_name}
+                              </div>
+                            )}
+                            {request.student_email && (
+                              <div className="text-sm text-gray-600">
+                                Email: {request.student_email}
+                              </div>
+                            )}
+                            {(request.date || request.appointment_date) && (
+                              <div className="flex items-center gap-2">
+                                <CalendarIcon className="h-3 w-3" />
+                                {formatDate(request.date || request.appointment_date)}
+                                {request.time && ` at ${request.time}`}
+                              </div>
+                            )}
+                            {request.duration && (
+                              <div className="flex items-center gap-2">
+                                <Clock className="h-3 w-3" />
+                                {request.duration} minutes
+                              </div>
+                            )}
+                            {request.description && (
+                              <p className="text-sm text-gray-500 mt-2">{request.description}</p>
+                            )}
                           </div>
-                          <div className="flex items-center gap-2">
-                            <CalendarIcon className="h-3 w-3" />
-                            {formatDate(apt.appointment_date)} at {formatTime(apt.appointment_date)}
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Clock className="h-3 w-3" />
-                            {apt.duration_minutes} minutes
-                          </div>
-                          {apt.description && (
-                            <p className="text-sm text-gray-500 mt-2">{apt.description}</p>
-                          )}
+                        </div>
+                        <div className="flex gap-2 ml-4">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleDeclineRequest(request.id)}
+                            disabled={decliningId === request.id || acceptingId === request.id}
+                          >
+                            {decliningId === request.id ? (
+                              <>
+                                <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+                                Declining...
+                              </>
+                            ) : (
+                              'Decline'
+                            )}
+                          </Button>
+                          <Button
+                            size="sm"
+                            onClick={() => handleAcceptRequest(request.id, request)}
+                            disabled={acceptingId === request.id || decliningId === request.id}
+                          >
+                            {acceptingId === request.id ? (
+                              <>
+                                <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+                                Accepting...
+                              </>
+                            ) : (
+                              'Accept'
+                            )}
+                          </Button>
                         </div>
                       </div>
-                      <div className="flex gap-2 ml-4">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleDeclineRequest(apt.id)}
-                        >
-                          Decline
-                        </Button>
-                        <Button
-                          size="sm"
-                          onClick={() => handleAcceptRequest(apt.id)}
-                        >
-                          Accept
-                        </Button>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
+                    ))
+                  )}
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
