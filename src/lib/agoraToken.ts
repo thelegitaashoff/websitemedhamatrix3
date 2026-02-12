@@ -30,11 +30,11 @@ export function generateAgoraToken(
   expireSeconds: number = 3600
 ): string {
   // Validate inputs
-  if (!appId || appId.length !== 32) {
-    throw new Error('Invalid appId: must be 32 characters');
+  if (!appId || appId.length !== 32 || !/^[0-9a-fA-F]{32}$/.test(appId)) {
+    throw new Error('Invalid appId: must be 32 hex characters');
   }
-  if (!appCertificate || appCertificate.length !== 32) {
-    throw new Error('Invalid appCertificate: must be 32 characters');
+  if (!appCertificate || appCertificate.length !== 32 || !/^[0-9a-fA-F]{32}$/.test(appCertificate)) {
+    throw new Error('Invalid appCertificate: must be 32 hex characters');
   }
   if (!channelName || channelName.length === 0 || channelName.length > 64) {
     throw new Error('Invalid channelName: must be 1-64 characters');
@@ -54,10 +54,10 @@ export function generateAgoraToken(
   // Calculate timestamps
   const currentTime = Math.floor(Date.now() / 1000);
   const expireTime = currentTime + expireSeconds;
-  const salt = Math.floor(Math.random() * 4294967295); // 32-bit random number
+  const salt = crypto.randomBytes(4).readUInt32BE(0);
 
   // Determine privilege based on role
-  const privilege = role === 'publisher' ? PRIVILEGE_PUBLISH_AUDIO_VIDEO : PRIVILEGE_JOIN_CHANNEL;
+  const privilege = role === 'publisher' ? (PRIVILEGE_JOIN_CHANNEL | PRIVILEGE_PUBLISH_AUDIO_VIDEO) : PRIVILEGE_JOIN_CHANNEL;
 
   // Build content for signature
   const content = Buffer.alloc(0);

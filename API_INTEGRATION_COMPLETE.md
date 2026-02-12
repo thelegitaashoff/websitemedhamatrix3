@@ -165,11 +165,13 @@ If anything goes wrong:
 
 ## 🔒 Security
 
-✅ Tokens are stored securely  
+✅ Tokens are stored in localStorage for persistence but are vulnerable to XSS attacks  
 ✅ All API calls include token in header  
 ✅ Tokens cleared on logout  
 ✅ No sensitive data in URLs  
 ✅ HTTPS enforced (production)  
+
+*Note: For production, consider using HttpOnly, Secure cookies for token storage to mitigate XSS risks. Implement CSP, input sanitization, and careful third-party script usage.*  
 
 ---
 

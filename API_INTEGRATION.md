@@ -200,7 +200,7 @@ I've successfully integrated the following APIs into your MedhaMatrix platform:
 All APIs (except login) require authentication. The token is automatically included in all requests via the `getAuthHeader()` helper function:
 
 ```
-Authorization: Token <access_token>
+Authorization: Bearer <access_token>
 ```
 
 ### Token Storage
@@ -217,7 +217,7 @@ const getAuthHeader = (): HeadersInit => {
   };
   
   if (token) {
-    headers['Authorization'] = `Token ${token}`;
+    headers['Authorization'] = `Bearer ${token}`;
   }
   
   return headers;

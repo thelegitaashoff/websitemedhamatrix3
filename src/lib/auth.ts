@@ -7,8 +7,18 @@ export const getAuthorizationHeaderValue = (): string | null => {
 
   // 2) localStorage (for dynamically generated tokens)
   if (typeof window !== 'undefined') {
-    const storedToken = localStorage.getItem('authToken');
-    if (storedToken) return `Token ${storedToken}`;
+    try {
+      const storedToken = localStorage.getItem('authToken')?.trim();
+      if (storedToken) {
+        if (storedToken.startsWith('Token ') || storedToken.startsWith('Bearer ')) {
+          return storedToken;
+        } else {
+          return `Token ${storedToken}`;
+        }
+      }
+    } catch (error) {
+      // Ignore SecurityError or other DOMExceptions
+    }
   }
 
   // 3) Cookies fallback

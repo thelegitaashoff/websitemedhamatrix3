@@ -92,9 +92,8 @@ export const authAPI = {
    * Get current user profile
    */
   getUserProfile: async (): Promise<UserProfile> => {
-    const response = await fetch(`${API_BASE_URL}/auth/api/auth/userProfile/`, {
+    const response = await fetchWithAuth(`${API_BASE_URL}/auth/api/userProfile/`, {
       method: 'GET',
-      headers: getAuthHeader(),
     });
 
     if (!response.ok) {
@@ -108,9 +107,8 @@ export const authAPI = {
    * Update user profile
    */
   updateProfile: async (profileData: Partial<UserProfile>): Promise<UserProfile> => {
-    const response = await fetch(`${API_BASE_URL}/auth/api/auth/userProfile/`, {
+    const response = await fetchWithAuth(`${API_BASE_URL}/auth/api/userProfile/`, {
       method: 'PUT',
-      headers: getAuthHeader(),
       body: JSON.stringify(profileData),
     });
 
@@ -148,24 +146,15 @@ const fetchWithAuth = async (input: RequestInfo, init: RequestInit = {}) => {
   let response = await tryRequest(headersBase);
 
   if (response.status === 401) {
-    // Try alternate auth scheme if we have a raw token
+    // Try one alternative auth scheme
     const rawToken = localStorage.getItem('authToken');
-    if (rawToken) {
-      const normalized = rawToken.replace(/^Bearer\s+/i, '').replace(/^Token\s+/i, '');
-      // try Token <token>
+    if (rawToken && !rawToken.startsWith('Bearer ') && !rawToken.startsWith('Token ')) {
+      // Assume Token scheme and try once
       const altHeaders: HeadersInit = {
         ...headersBase,
-        Authorization: `Token ${normalized}`,
+        Authorization: `Token ${rawToken}`,
       };
       response = await tryRequest(altHeaders);
-      if (response.status === 401) {
-        // try Bearer <token>
-        const alt2: HeadersInit = {
-          ...headersBase,
-          Authorization: `Bearer ${normalized}`,
-        };
-        response = await tryRequest(alt2);
-      }
     }
   }
 

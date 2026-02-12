@@ -62,9 +62,9 @@ const ResetPassword = () => {
       setMessage('Passwords do not match.');
       return;
     }
-    if (password.length < 6) {
+    if (password.length < 8) {
       setMessageType('error');
-      setMessage('Password must be at least 6 characters.');
+      setMessage('Password must be at least 8 characters.');
       return;
     }
     setLoading(true);
@@ -120,7 +120,7 @@ const ResetPassword = () => {
                 onChange={e => setPassword(e.target.value)}
                 placeholder="Enter new password"
                 required
-                minLength={6}
+                minLength={8}
                 className="form-input"
               />
             </div>
@@ -134,7 +134,7 @@ const ResetPassword = () => {
                 onChange={e => setConfirmPassword(e.target.value)}
                 placeholder="Confirm your password"
                 required
-                minLength={6}
+                minLength={8}
                 className="form-input"
               />
             </div>

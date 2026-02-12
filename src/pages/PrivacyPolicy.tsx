@@ -50,9 +50,64 @@ const PrivacyPolicy: React.FC = () => {
           </section>
 
           <section className="mb-8">
-            <h2 className="text-2xl font-semibold mb-4">Third-Party Services</h2>
+            <h2 className="text-2xl font-semibold mb-4">User Rights</h2>
+            <p className="text-gray-700 leading-relaxed mb-4">
+              You have the following rights regarding your personal data:
+            </p>
+            <ul className="list-disc list-inside text-gray-700 leading-relaxed">
+              <li><strong>Access:</strong> Request a copy of your personal data.</li>
+              <li><strong>Correction:</strong> Request correction of inaccurate data.</li>
+              <li><strong>Deletion:</strong> Request deletion of your data.</li>
+              <li><strong>Portability:</strong> Request transfer of your data.</li>
+              <li><strong>Objection:</strong> Object to processing of your data.</li>
+            </ul>
+          </section>
+
+          <section className="mb-8">
+            <h2 className="text-2xl font-semibold mb-4">Data Retention</h2>
             <p className="text-gray-700 leading-relaxed">
-              We may share information with third-party service providers who assist us in operating our website and providing services. These providers are obligated to protect your information and use it only for the purposes specified by us.
+              We retain your personal data only as long as necessary for the purposes outlined in this policy, or as required by law. Account data is retained while your account is active and for a reasonable period thereafter for backup and legal purposes.
+            </p>
+          </section>
+
+          <section className="mb-8">
+            <h2 className="text-2xl font-semibold mb-4">Legal Basis for Processing</h2>
+            <p className="text-gray-700 leading-relaxed mb-4">
+              We process your data under the following legal bases (GDPR Article 6):
+            </p>
+            <ul className="list-disc list-inside text-gray-700 leading-relaxed">
+              <li><strong>Consent:</strong> When you explicitly agree to data processing.</li>
+              <li><strong>Contract:</strong> To provide services you have requested.</li>
+              <li><strong>Legitimate Interest:</strong> To improve our services and communicate with you.</li>
+              <li><strong>Legal Obligation:</strong> To comply with applicable laws.</li>
+            </ul>
+          </section>
+
+          <section className="mb-8">
+            <h2 className="text-2xl font-semibold mb-4">Data Security</h2>
+            <p className="text-gray-700 leading-relaxed">
+              We implement appropriate technical and organizational measures to protect your data, including encryption, access controls, and regular security assessments.
+            </p>
+          </section>
+
+          <section className="mb-8">
+            <h2 className="text-2xl font-semibold mb-4">International Transfers</h2>
+            <p className="text-gray-700 leading-relaxed">
+              Your data may be transferred to and processed in countries other than your own. We ensure appropriate safeguards are in place for such transfers.
+            </p>
+          </section>
+
+          <section className="mb-8">
+            <h2 className="text-2xl font-semibold mb-4">Effective Date and Changes</h2>
+            <p className="text-gray-700 leading-relaxed">
+              This Privacy Policy is effective as of [Date] and was last updated on [Date]. We will notify you of any material changes.
+            </p>
+          </section>
+
+          <section className="mb-8">
+            <h2 className="text-2xl font-semibold mb-4">Children's Privacy</h2>
+            <p className="text-gray-700 leading-relaxed">
+              Our services are not intended for children under 13. We do not knowingly collect personal data from children under 13. If we become aware of such collection, we will delete the data immediately.
             </p>
           </section>
 

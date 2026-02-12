@@ -40,7 +40,7 @@ Your website now has a **complete, production-ready Agora video call integration
 3. Copy your **App ID** and **App Certificate**
 
 ### Step 2: Create `.env.local` File
-Create file: `d:\New folder\medhamatrix_website-main\.env.local`
+Create file: `./.env.local`
 
 ```env
 AGORA_APP_ID=your_actual_app_id_here

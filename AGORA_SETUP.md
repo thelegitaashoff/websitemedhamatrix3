@@ -13,11 +13,11 @@ Your website now has a complete Agora video call integration. Follow these steps
 ### Create `.env.local` in root folder with:
 
 ```env
-# Backend - Server credentials (keep these SECRET!)
+# Backend - Server credentials (secret, keep on server only)
 AGORA_APP_ID=your_actual_app_id
 AGORA_APP_CERTIFICATE=your_actual_app_certificate
 
-# Frontend - Vite environment variables
+# Frontend - Vite environment variables (exposed in client bundle, safe to publish)
 VITE_AGORA_APP_ID=your_actual_app_id
 VITE_TOKEN_SERVER=http://localhost:5000
 ```
@@ -26,6 +26,15 @@ VITE_TOKEN_SERVER=http://localhost:5000
 - Use `https://yourdomain.com` instead of `localhost:5000`
 - Store credentials in your deployment platform (Vercel, Heroku, etc.)
 - Never commit credentials to Git
+- Configure CORS on the token server to allow your frontend origin:
+  ```javascript
+  // In server.cjs
+  app.use(cors({
+    origin: 'https://yourfrontenddomain.com',
+    methods: ['GET'],
+    allowedHeaders: ['Content-Type']
+  }));
+  ```
 
 ## 3. Install Dependencies
 
@@ -119,7 +128,7 @@ Response:
 ## Customization
 
 ### Change Channel Name:
-Edit [src/pages/VideoCall.tsx](src/pages/VideoCall.tsx#L11):
+Edit `src/pages/VideoCall.tsx` around line 11:
 ```tsx
 const CHANNEL_NAME = "My Custom Channel";
 ```

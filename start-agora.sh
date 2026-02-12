@@ -42,6 +42,8 @@ echo "Starting frontend dev server..."
 npm run dev &
 FRONTEND_PID=$!
 
+trap 'echo "Stopping services..."; kill $SERVER_PID $FRONTEND_PID 2>/dev/null; wait $SERVER_PID $FRONTEND_PID 2>/dev/null; exit' INT TERM EXIT
+
 echo ""
 echo "✅ Services started successfully!"
 echo ""

@@ -28,7 +28,6 @@ const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister, onClose }) =>
     try {
       // Call login API
       const data = await authAPI.login(formData.email, formData.password);
-      console.log('Login response:', data);
 
       // Store the token(s)
       const token = data.access || data.token;
@@ -37,7 +36,6 @@ const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister, onClose }) =>
       }
 
       setToken(token, data.refresh);
-      console.log('Token stored successfully');
 
       toast({
         title: "Welcome back!",

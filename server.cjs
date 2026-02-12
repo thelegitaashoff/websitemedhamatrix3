@@ -1,7 +1,12 @@
+const path = require('path');
 const express = require('express');
 const cors = require('cors');
 const axios = require('axios');
-const crypto = require('crypto');
+const { RtcTokenBuilder, RtcRole } = require('agora-access-token');
+
+// Load environment variables from .env.local (dev) and .env
+require('dotenv').config({ path: path.resolve(__dirname, '.env.local') });
+require('dotenv').config({ path: path.resolve(__dirname, '.env') });
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -11,8 +16,8 @@ const AGORA_APP_ID = process.env.AGORA_APP_ID;
 const AGORA_APP_CERTIFICATE = process.env.AGORA_APP_CERTIFICATE;
 
 if (!AGORA_APP_ID || !AGORA_APP_CERTIFICATE) {
-  console.warn('⚠️ Warning: AGORA_APP_ID or AGORA_APP_CERTIFICATE not set in environment variables');
-  console.warn('Token generation will fail. Please set these environment variables.');
+  console.error('❌ AGORA_APP_ID and AGORA_APP_CERTIFICATE must be set in environment variables');
+  process.exit(1);
 }
 
 // Middleware
@@ -105,7 +110,7 @@ app.post('/api/auth/reset-password', async (req, res) => {
   }
 });
 
-// Agora token generation endpoint
+// Agora token generation endpoint (official builder)
 app.get('/api/agora-token', (req, res) => {
   const { channelName, uid = 0, role = 'publisher', expireSeconds = 3600 } = req.query;
 
@@ -114,93 +119,40 @@ app.get('/api/agora-token', (req, res) => {
   }
 
   try {
-    // Validate inputs
-    if (channelName.length === 0 || channelName.length > 64) {
+    const channelNameStr = String(channelName);
+    const uidNum = Number(uid);
+    const expireSecondsNum = Number(expireSeconds);
+
+    if (!channelNameStr || channelNameStr.length === 0 || channelNameStr.length > 64) {
       return res.status(400).json({ error: 'Invalid channelName: must be 1-64 characters' });
     }
-    if (uid < 0 || uid > 4294967295) {
-      return res.status(400).json({ error: 'Invalid uid: must be 0-4294967295' });
-    }
-    if (expireSeconds <= 0 || expireSeconds > 86400 * 30) {
-      return res.status(400).json({ error: 'Invalid expireSeconds: must be 1-2592000 seconds' });
+
+    if (isNaN(uidNum) || uidNum < 0 || uidNum > 4294967295) {
+      return res.status(400).json({ error: 'Invalid uid: must be a number 0-4294967295' });
     }
 
-    // Constants
-    const VERSION = 1;
-    const PRIVILEGE_JOIN_CHANNEL = 1;
-    const PRIVILEGE_PUBLISH_AUDIO_VIDEO = 2;
+    if (isNaN(expireSecondsNum) || expireSecondsNum < 1 || expireSecondsNum > 86400 * 30) {
+      return res.status(400).json({ error: 'Invalid expireSeconds: must be a number 1-2592000 seconds' });
+    }
 
-    // Calculate timestamps
-    const currentTime = Math.floor(Date.now() / 1000);
-    const expireTime = currentTime + parseInt(expireSeconds);
-    const salt = Math.floor(Math.random() * 4294967295); // 32-bit random number
+    const rtcRole = role === 'publisher' ? RtcRole.PUBLISHER : RtcRole.SUBSCRIBER;
+    const currentTimestamp = Math.floor(Date.now() / 1000);
+    const privilegeExpireTime = currentTimestamp + expireSecondsNum;
 
-    // Determine privilege based on role
-    const privilege = role === 'publisher' ? PRIVILEGE_PUBLISH_AUDIO_VIDEO : PRIVILEGE_JOIN_CHANNEL;
-
-    // Build content for signature
-    let content = Buffer.alloc(0);
-
-    // Version (1 byte)
-    const versionBuf = Buffer.alloc(4);
-    versionBuf.writeUInt32LE(VERSION, 0);
-    content = Buffer.concat([content, versionBuf.subarray(0, 1)]);
-
-    // App ID (32 bytes)
-    const appIdBuf = Buffer.from(AGORA_APP_ID, 'hex');
-    content = Buffer.concat([content, appIdBuf]);
-
-    // Expire time (4 bytes)
-    const expireTimeBuf = Buffer.alloc(4);
-    expireTimeBuf.writeUInt32LE(expireTime, 0);
-    content = Buffer.concat([content, expireTimeBuf]);
-
-    // Salt (4 bytes)
-    const saltBuf = Buffer.alloc(4);
-    saltBuf.writeUInt32LE(salt, 0);
-    content = Buffer.concat([content, saltBuf]);
-
-    // Channel name length (2 bytes) + channel name
-    const channelNameBuf = Buffer.from(channelName, 'utf8');
-    const channelNameLenBuf = Buffer.alloc(2);
-    channelNameLenBuf.writeUInt16LE(channelNameBuf.length, 0);
-    content = Buffer.concat([content, channelNameLenBuf, channelNameBuf]);
-
-    // UID (4 bytes)
-    const uidBuf = Buffer.alloc(4);
-    uidBuf.writeUInt32LE(parseInt(uid), 0);
-    content = Buffer.concat([content, uidBuf]);
-
-    // Privilege expired timestamp (4 bytes) - same as expireTime for simplicity
-    content = Buffer.concat([content, expireTimeBuf]);
-
-    // Privilege salt (4 bytes) - same as salt for simplicity
-    content = Buffer.concat([content, saltBuf]);
-
-    // Privilege (1 byte)
-    const privilegeBuf = Buffer.alloc(1);
-    privilegeBuf.writeUInt8(privilege, 0);
-    content = Buffer.concat([content, privilegeBuf]);
-
-    // Generate signature using HMAC-SHA256
-    const hmac = crypto.createHmac('sha256', Buffer.from(AGORA_APP_CERTIFICATE, 'hex'));
-    hmac.update(content);
-    const signature = hmac.digest();
-
-    // Build final token: version(1) + signature(32) + content
-    const tokenBuffer = Buffer.concat([
-      versionBuf.subarray(0, 1),
-      signature,
-      content.subarray(1) // Skip version byte as it's already at the beginning
-    ]);
-
-    // Base64 encode
-    const token = tokenBuffer.toString('base64');
+    const token = RtcTokenBuilder.buildTokenWithUid(
+      AGORA_APP_ID,
+      AGORA_APP_CERTIFICATE,
+      channelNameStr,
+      uidNum,
+      rtcRole,
+      privilegeExpireTime
+    );
 
     res.json({
       token,
       appId: AGORA_APP_ID,
-      channel: channelName
+      channel: channelNameStr,
+      uid: uidNum
     });
   } catch (error) {
     console.error('Token generation error:', error);
@@ -217,4 +169,3 @@ app.listen(PORT, () => {
   console.log(`Server is running on http://localhost:${PORT}`);
   console.log(`Health check: http://localhost:${PORT}/api/health`);
 });
-

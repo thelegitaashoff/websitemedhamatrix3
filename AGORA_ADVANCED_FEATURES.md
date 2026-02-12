@@ -10,15 +10,28 @@ Add to `server.cjs`:
 // Agora Cloud Recording
 const recordCall = async (channelName) => {
   try {
+    const appId = process.env.AGORA_APP_ID;
+    const customerId = process.env.AGORA_CUSTOMER_ID;
+    const customerSecret = process.env.AGORA_CUSTOMER_SECRET;
+    
+    if (!appId || !customerId || !customerSecret) {
+      throw new Error('Missing Agora credentials');
+    }
+    
+    if (!channelName || typeof channelName !== 'string' || channelName.length === 0 || channelName.length > 64) {
+      throw new Error('Invalid channelName');
+    }
+    
+    const axios = require('axios');
     const response = await axios.post(
-      `https://api.agora.io/v1/recording/resourceid`,
+      `https://api.agora.io/v1/apps/${appId}/cloud_recording/acquire`,
       {
         channel: channelName,
         uid: '0',
         clientRequest: {
           recordingConfig: {
             maxIdleTime: 30,
-            streamTypes: 2, // 0=audio, 1=video, 2=both
+            streamTypes: 2,
             audioProfile: 1,
             channelProfile: 0,
             transcodingConfig: {
@@ -32,8 +45,8 @@ const recordCall = async (channelName) => {
       },
       {
         auth: {
-          username: AGORA_CUSTOMER_ID,
-          password: AGORA_CUSTOMER_SECRET
+          username: customerId,
+          password: customerSecret
         }
       }
     );
@@ -60,25 +73,35 @@ Add to VideoCall.tsx `useEffect`:
 
 ```typescript
 useEffect(() => {
+  const maxRetries = 3;
+  let retryCount = 0;
+  let reconnectTimeout;
+
   const handleConnectionError = async (error) => {
     console.error('Connection error:', error);
     setError(`Connection error: ${error.message}`);
     
-    // Auto-reconnect after 5 seconds
-    setTimeout(() => {
-      if (!joined) {
-        console.log('Attempting to reconnect...');
-        joinCall();
-      }
-    }, 5000);
+    if (retryCount < maxRetries) {
+      const delay = Math.pow(2, retryCount) * 1000; // Exponential backoff
+      reconnectTimeout = setTimeout(() => {
+        if (!joined) {
+          console.log('Attempting to reconnect...');
+          joinCall();
+          retryCount++;
+        }
+      }, delay);
+    } else {
+      setError('Failed to reconnect after multiple attempts');
+    }
   };
 
   client.on('error', handleConnectionError);
 
   return () => {
     client.off('error', handleConnectionError);
+    if (reconnectTimeout) clearTimeout(reconnectTimeout);
   };
-}, []);
+}, [joined, joinCall]);
 ```
 
 ## 3. Network Quality Monitoring
@@ -90,8 +113,8 @@ const [networkQuality, setNetworkQuality] = useState<string>('Good');
 
 useEffect(() => {
   client.on('network-quality', (quality) => {
-    // quality.downlinkNetworkQuality: 0-3 (0=unknown, 1=excellent, 3=poor)
-    const qualityMap = ['Unknown', 'Excellent', 'Good', 'Poor'];
+    // quality.downlinkNetworkQuality: 0-6 (0=unknown, 1=excellent, 2=good, 3=poor, 4=bad, 5=very bad, 6=disconnected)
+    const qualityMap = ['Unknown', 'Excellent', 'Good', 'Poor', 'Bad', 'Very Bad', 'Disconnected'];
     setNetworkQuality(qualityMap[quality.downlinkNetworkQuality] || 'Unknown');
   });
 }, []);
@@ -135,15 +158,14 @@ useEffect(() => {
 
 ```typescript
 // Create messageHandler.ts
-import { IMicrophoneAudioTrack } from 'agora-rtc-sdk-ng';
+import { RtmClient, RtmMessage } from 'agora-rtm-sdk';
 
 export const sendMessage = async (client, message: string) => {
   try {
     // Using RTM (Realtime Messaging) - requires separate SDK
-    // await rtmClient.publish({
-    //   channelName: CHANNEL_NAME,
-    //   text: message
-    // });
+    const rtmClient = new RtmClient(appId, uid);
+    await rtmClient.login({ token: rtmToken });
+    await rtmClient.sendMessageToPeer({ text: message }, peerId);
   } catch (error) {
     console.error('Message send error:', error);
   }
@@ -161,20 +183,39 @@ const [inWaitingRoom, setInWaitingRoom] = useState(false);
 const joinWithApproval = async () => {
   setInWaitingRoom(true);
   
-  // Send join request to server
-  const response = await fetch('/api/call-request', {
-    method: 'POST',
-    body: JSON.stringify({
-      userId: username,
-      channelName: CHANNEL_NAME
-    })
-  });
-  
-  // Wait for admin approval before joining
-  const { approved } = await response.json();
-  if (approved) {
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000); // 10s timeout
+    
+    // Send join request to server
+    const response = await fetch('/api/call-request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userId: username,
+        channelName: CHANNEL_NAME
+      }),
+      signal: controller.signal
+    });
+    
+    clearTimeout(timeoutId);
+    
+    // Wait for admin approval before joining
+    const { approved } = await response.json();
+    if (approved) {
+      setInWaitingRoom(false);
+      joinCall();
+    } else {
+      setInWaitingRoom(false);
+      setError('Join request denied');
+    }
+  } catch (error) {
     setInWaitingRoom(false);
-    joinCall();
+    if (error.name === 'AbortError') {
+      setError('Join request timed out');
+    } else {
+      setError('Failed to request join approval');
+    }
   }
 };
 ```
@@ -193,7 +234,8 @@ const extension = new VirtualBackgroundExtension();
 await AgoraRTC.registerExtensions([extension]);
 
 const processor = extension.createProcessor();
-await localVideoTrack.current.pipe(processor).pipe(localVideoTrack.current.processorDestination);
+processor.setOptions({ type: 'blur' }); // or { type: 'image', imageUrl: '...' }
+await localVideoTrack.current.pipe(processor).pipe(processor.destination);
 
 // Enable with image/blur
 await processor.enable();
@@ -208,6 +250,26 @@ const callMetrics = {};
 
 app.post('/api/metrics', (req, res) => {
   const { userId, channelName, duration, quality } = req.body;
+  
+  // Validate inputs
+  if (!userId || typeof userId !== 'string' || userId.length === 0) {
+    return res.status(400).json({ error: 'Invalid userId' });
+  }
+  if (!channelName || typeof channelName !== 'string' || channelName.length === 0 || channelName.length > 64) {
+    return res.status(400).json({ error: 'Invalid channelName' });
+  }
+  if (!duration || typeof duration !== 'number' || duration <= 0) {
+    return res.status(400).json({ error: 'Invalid duration' });
+  }
+  if (!quality || typeof quality !== 'string') {
+    return res.status(400).json({ error: 'Invalid quality' });
+  }
+  
+  // Auth middleware required here (e.g., JWT verification)
+  
+  // Use persistent storage instead of in-memory (e.g., MongoDB)
+  // const metricsCollection = db.collection('callMetrics');
+  // await metricsCollection.insertOne({ userId, channelName, duration, quality, timestamp: new Date() });
   
   if (!callMetrics[channelName]) {
     callMetrics[channelName] = [];
@@ -262,12 +324,10 @@ const toggleAudioOnly = async () => {
   if (!audioOnlyMode) {
     // Publish only audio
     await client.unpublish(localVideoTrack.current);
-    await client.publish(localAudioTrack.current);
     setAudioOnlyMode(true);
   } else {
     // Publish audio + video
-    await client.unpublish(localAudioTrack.current);
-    await client.publish([localAudioTrack.current, localVideoTrack.current]);
+    await client.publish(localVideoTrack.current);
     setAudioOnlyMode(false);
   }
 };
@@ -279,13 +339,7 @@ const toggleAudioOnly = async () => {
 ```typescript
 const client = AgoraRTC.createClient({
   mode: 'rtc',
-  codec: 'vp8',
-  areaOfInterest: {
-    // Only transmit center of video
-    areaWidth: 0.5,
-    areaHeight: 0.5,
-    priority: 1
-  }
+  codec: 'vp8'
 });
 ```
 

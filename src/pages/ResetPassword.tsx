@@ -44,10 +44,10 @@ const ResetPassword: React.FC = () => {
       return;
     }
 
-    if (password.length < 6) {
+    if (password.length < 8) {
       toast({
         title: "Password too short",
-        description: "Password must be at least 6 characters long.",
+        description: "Password must be at least 8 characters long.",
         variant: "destructive",
       });
       return;
@@ -56,13 +56,20 @@ const ResetPassword: React.FC = () => {
     setLoading(true);
 
     try {
-      const response = await fetch('https://medhamatrix.com/auth/api/auth/reset-password/', {
+      const apiBase = import.meta.env.VITE_API_BASE_URL || 'https://medhamatrix.com';
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+      const response = await fetch(`${apiBase}/auth/reset-password/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ token, uid, password }),
+        signal: controller.signal,
       });
+
+      clearTimeout(timeoutId);
 
       if (response.ok) {
         toast({
@@ -76,11 +83,19 @@ const ResetPassword: React.FC = () => {
       }
     } catch (error) {
       console.error('Reset password error:', error);
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to reset password. Please try again.",
-        variant: "destructive",
-      });
+      if (error.name === 'AbortError') {
+        toast({
+          title: "Request Timeout",
+          description: "The request took too long. Please try again.",
+          variant: "destructive",
+        });
+      } else {
+        toast({
+          title: "Error",
+          description: error instanceof Error ? error.message : "Failed to reset password. Please try again.",
+          variant: "destructive",
+        });
+      }
     } finally {
       setLoading(false);
     }

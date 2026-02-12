@@ -18,6 +18,7 @@ if not exist ".env.local" (
     echo VITE_TOKEN_SERVER=http://localhost:5000
     echo.
     pause
+    exit /b 1
 )
 
 REM Install dependencies if needed

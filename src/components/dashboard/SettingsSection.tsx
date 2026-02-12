@@ -21,7 +21,7 @@ const SettingsSection = () => {
     specialization: '',
     bio: '',
   });
-  const [initialProfile, setInitialProfile] = useState<UserProfile>({});
+  const [initialProfile, setInitialProfile] = useState<Partial<UserProfile>>({});
 
   // Load user profile on mount
   useEffect(() => {
@@ -53,6 +53,7 @@ const SettingsSection = () => {
       const updatedProfile = await authAPI.updateProfile(profile);
       console.log('Profile updated:', updatedProfile);
       setInitialProfile(updatedProfile);
+      setProfile(updatedProfile);
       
       toast({
         title: "Success",
