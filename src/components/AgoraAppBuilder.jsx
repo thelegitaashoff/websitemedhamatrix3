@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import AgoraAppBuilder from '@appbuilder/react';
 
 const AgoraAppBuilderComponent = () => {
   const [config, setConfig] = useState(null);
@@ -96,11 +95,22 @@ const AgoraAppBuilderComponent = () => {
       width: '100%',
       height: '550px',
       border: '1px solid #ccc',
-      overflow: 'hidden'
+      overflow: 'hidden',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: '#fafafa'
     }}>
-      <AgoraAppBuilder
-        config={config}
-      />
+      <div style={{ textAlign: 'center', maxWidth: '420px', padding: '20px' }}>
+        <div style={{ fontSize: '18px', marginBottom: '10px', color: '#111' }}>
+          Agora App Builder SDK not bundled
+        </div>
+        <div style={{ fontSize: '14px', color: '#666' }}>
+          This project currently uses the custom <code>/video-call</code> page powered by
+          <code> agora-rtc-sdk-ng</code>. If you need App Builder UI, install a valid SDK package
+          and wire it here.
+        </div>
+      </div>
     </div>
   );
 };

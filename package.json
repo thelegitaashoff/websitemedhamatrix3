@@ -9,18 +9,16 @@
     "*.sass"
   ],
   "scripts": {
-    "start": "webpack serve --config webpack.config.cjs --mode development",
-    "build": "cross-env NODE_ENV=production webpack --config webpack.config.cjs --mode production && npm run copy-to-build",
-    "copy-to-build": "rimraf build && npx cpy-cli \"dist/**/*\" build",
-    "test": "react-scripts test",
-    "eject": "react-scripts eject",
-    "dev": "webpack serve --config webpack.config.cjs --mode development",
+    "start": "npx webpack serve --config webpack.config.cjs --mode development",
+    "build": "npx cross-env NODE_ENV=production webpack --config webpack.config.cjs --mode production && npm run copy-to-build",
+    "copy-to-build": "npx rimraf build && npx cpy-cli \"dist/**/*\" build",
+    "test": "echo \"No tests configured\"",
+    "dev": "npx webpack serve --config webpack.config.cjs --mode development",
     "server": "node server.cjs",
-    "build:analyze": "cross-env NODE_ENV=production ANALYZE=true webpack --config webpack.config.cjs --mode production",
-    "clean": "rimraf dist build"
+    "build:analyze": "npx cross-env NODE_ENV=production ANALYZE=true webpack --config webpack.config.cjs --mode production",
+    "clean": "npx rimraf dist build"
   },
   "dependencies": {
-    "@appbuilder/react": "https://github.com/AgoraIO-Community/app-builder.git#v1.0.0",
     "@babel/core": "^7.28.4",
     "@babel/preset-env": "^7.28.3",
     "@babel/preset-react": "^7.27.1",
@@ -108,7 +106,6 @@
     "globals": "^15.15.0",
     "mini-css-extract-plugin": "^2.9.4",
     "postcss": "^8.5.6",
-    "react-scripts": "^5.0.1",
     "rimraf": "^6.0.1",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.8.3",
